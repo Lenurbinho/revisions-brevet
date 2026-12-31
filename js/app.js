@@ -63,7 +63,7 @@ function accueil() {
   const nj = R.joursActifs(r);
   const ligne = (m) => { const ids = m.chapitres.flatMap((c) => c.questions.map((q) => q.id)); return entree(`#/m/${m.id}`, h(m.titre), '', `${pourcent(ids)} %`, pourcent(ids)); };
   afficher(`
-    <div class="tete"><h1>${prenom ? appel('Bonjour') : 'Brevet'}</h1>${j > 0 ? `<span class="jours">J − ${j}</span>` : ''}</div>
+    <div class="tete"><h1>${prenom ? appel('Bonjour') : 'Brevet'}</h1>${j > 0 ? `<span class="jours">J − ${j}</span>` : ''}<button class="lien" data-aller="#/aide">Aide</button></div>
     ${nouvelleVersion ? '<div class="avis neutre"><p>Une nouvelle version est prête.</p><button class="bouton" id="installer">L’installer</button></div>' : ''}
     <div class="pile espace"><button class="bouton plein" data-aller="#/seance">Séance du jour, 10 minutes environ</button>
       <p class="petit doux" style="margin:0">${nVus ? `Sur les ${nVus} chapitre${s(nVus)} coché${s(nVus)} « vu en classe ».` : 'Sur tout le programme. Coche les chapitres vus en classe, dans chaque matière, pour cibler la séance.'}</p>
@@ -74,6 +74,7 @@ function accueil() {
     ${rubrique('Matières du brevet', matieres.filter((m) => m.epreuve === 'écrit').map(ligne).join(''))}
     ${rubrique('Langues, arts, sport et oral', matieres.filter((m) => m.epreuve !== 'écrit').map(ligne).join(''))}
     ${rubrique('Préparer l’examen', entree('#/epreuves', 'Entraînements chronométrés', 'Automatismes, langue, repères, sciences') + entree('#/ecrits', 'Rédiger', 'Rédactions, développements construits') + entree('#/dictees', 'Dictées') + entree('#/note', 'Estimer ma note'))}
+    ${rubrique('Aide', entree('#/aide', 'Comment fonctionne l’application') + entree('#/test', 'Tester mon téléphone', 'Voix, micro, hors connexion'))}
     ${rubrique('Suivi', entree('#/bilan', 'Bilan de la semaine') + entree('#/couleur', 'Ma couleur') + entree('#/sauvegarde', 'Sauvegarder ma progression') + entree('#/apropos', 'Programmes et sources'))}`);
   $('#installer')?.addEventListener('click', installerVersion);
 }
@@ -606,6 +607,65 @@ function sauvegarde() {
   });
 }
 
+/* ---------- Aide ---------- */
+const AIDE = [
+  ['Par où commencer ?', ['Dans chaque matière, coche les chapitres vus en classe. Les séances porteront dessus.', 'Fais la *séance du jour* : une dizaine de minutes, avec plusieurs matières.', 'Vise 4 jours par semaine : des séances courtes et régulières marchent mieux qu’une longue.']],
+  ['Travailler un chapitre', ['Touche une matière, puis un chapitre.', 'Lis la fiche, puis touche « M’entraîner ». Chaque erreur est expliquée.', 'Le nombre à droite, par exemple 4 / 6, indique les questions réussies.', 'En maths et en physique, certaines questions changent de nombres à chaque fois.']],
+  ['Mes erreurs', ['Une question ratée revient à la fin de la série, puis un autre jour.', '« Reprendre mes erreurs », sur l’accueil, les regroupe. Une question en sort dès qu’elle est réussie.', '« Ma réponse voulait dire la même chose » : à utiliser honnêtement, si ta réponse était juste mais écrite autrement.']],
+  ['Devoirs et contrôles', ['Note ce qui est à faire et la date.', 'Pour un contrôle, coche la case et choisis le chapitre : il sera conseillé sur l’accueil pendant les 7 jours d’avant, et la séance du jour ajoutera des questions dessus.', 'L’application n’envoie pas de rappel : ouvre-la pour voir la liste.']],
+  ['Mes leçons et mes cartes', ['Ajoute le cours de ton professeur : il s’affichera sous la fiche du chapitre choisi.', 'Crée tes propres cartes, question d’un côté et réponse de l’autre. Elles reviennent dans la séance du jour.']],
+  ['Préparer l’examen', ['*Entraînements chronométrés* : la correction arrive à la fin, comme à l’examen.', '*Rédiger* : écris, puis compare avec un exemple et la liste des points attendus. L’application ne note pas ces textes.', '*Dictées* : écoute tout le texte, puis phrase par phrase.', '*Estimer ma note* : entre tes moyennes pour voir où tu en es.']],
+  ['Points, badges et récompenses', ['Chaque réponse juste rapporte des points, une fois par jour et par question. Une erreur d’un autre jour, enfin réussie, rapporte double.', 'Tes parents choisissent les récompenses et leur prix. Quand tu as assez de points, touche « Demander ».', 'Le détail des points se trouve en bas de « Mes récompenses ».']],
+  ['Langues : écouter et parler', ['Touche le haut-parleur pour entendre un mot ou une phrase.', 'Dans les cartes d’un chapitre de vocabulaire, retourne la carte, puis touche « À toi : dis-le ».', 'Le téléphone indique le mot qu’il a compris. Ce n’est pas une note de prononciation.']],
+  ['Sans connexion', ['Tout fonctionne sans Internet, sauf la vérification de la parole. La voix dépend des voix installées sur le téléphone.', 'Quand une nouvelle version est prête, l’accueil propose « L’installer ». Tes données sont gardées.']],
+  ['Ne pas perdre ma progression', ['Tout est gardé sur ce téléphone seulement. Effacer les données de Chrome efface aussi ta progression.', 'Une fois par mois, touche « Sauvegarder ma progression » et garde le fichier ailleurs que sur le téléphone.']],
+  ['Pour les parents', ['L’espace parent est en bas de « Mes récompenses ». Il demande le code à 6 chiffres.', 'On y ajoute les récompenses, on valide les demandes, on offre des points et on règle l’objectif de la semaine.', 'Le bilan de la semaine montre le temps de travail et les chapitres à revoir.']],
+];
+function aide() {
+  afficher(`${retour()}<h1>Aide</h1><p class="espace">Touche une question pour ouvrir la réponse.</p><div class="liste">${AIDE.map(([t, l], i) => `<details class="aide" ${i ? '' : 'open'}><summary>${t}</summary><div class="fiche"><ul>${l.map((x) => `<li>${riche(x)}</li>`).join('')}</ul></div></details>`).join('')}</div>
+    <button class="bouton espace" data-aller="#/test">Tester mon téléphone</button>`);
+}
+
+const TESTS_VOIX = [['fr', 'Français', 'Bonjour, voici la voix des dictées.'], ['en', 'Anglais', 'Hello, this is the English voice.'], ['es', 'Espagnol', 'Hola, esta es la voz española.']];
+const TESTS_MICRO = [['en', 'Anglais', 'a teacher'], ['es', 'Espagnol', 'la ciudad']];
+const ERREURS_MICRO = {
+  'not-allowed': 'Le micro n’est pas autorisé. Réglages du téléphone, Applications, Chrome, Autorisations, Micro : choisis « Autoriser ». Puis recommence.',
+  'service-not-allowed': 'Le service vocal du téléphone est désactivé ou indisponible. Vérifie que l’application Google est activée.',
+  'audio-capture': 'Le téléphone ne trouve pas de micro libre. Ferme les autres applications qui l’utilisent.',
+  network: 'Il faut une connexion Internet pour vérifier la parole.',
+  'language-not-supported': 'Cette langue n’est pas disponible dans le service vocal du téléphone.',
+};
+async function testTelephone() {
+  afficher(`${retour('#/aide', 'Aide')}<h1>Tester mon téléphone</h1>
+    <h2>1. La voix</h2><p>Monte le son, puis touche chaque bouton. Tu dois entendre une phrase dans la bonne langue.</p><div class="pile">${TESTS_VOIX.map(([l, n, t]) => `<button class="bouton" data-voix="${l}" data-texte="${h(t)}">${n}${voixPresente(l) ? '' : ' (voix absente)'}</button>`).join('')}</div>
+    <p class="petit doux espace">Aucun son, ou mauvais accent ? Dans les réglages du téléphone, cherche « Synthèse vocale », choisis le moteur Google et installe les voix manquantes.</p>
+    <h2>2. Le micro</h2>${saitEcouter ? `<p>Il faut une connexion. Touche un bouton, accepte le micro si le téléphone le demande, puis dis les mots affichés.</p><div class="pile">${TESTS_MICRO.map(([l, n, t]) => `<button class="bouton" data-micro="${l}" data-texte="${t}">${n} : dis « ${t} »</button>`).join('')}</div>` : '<p>Ce navigateur ne sait pas vérifier la parole. Installe l’application avec Chrome.</p>'}<div id="avis" aria-live="polite"></div>
+    <h2>3. Sans connexion</h2><div id="hors" aria-live="polite"><p>Vérification…</p></div>`);
+  racine.querySelectorAll('[data-voix]').forEach((b) => b.addEventListener('click', () => lireTexte(b.dataset.texte, b.dataset.voix)));
+  const micros = [...racine.querySelectorAll('[data-micro]')];
+  micros.forEach((b) => b.addEventListener('click', async () => {
+    const avis = (c, t) => { $('#avis').innerHTML = `<div class="avis ${c}"><p>${t}</p></div>`; };
+    micros.forEach((x) => { x.disabled = true; });
+    avis('neutre', `Parle maintenant : « ${b.dataset.texte} ».`);
+    try {
+      const o = ecouter(b.dataset.micro);
+      nettoyer = o.arreter;
+      const t = await o.resultat;
+      if (!b.isConnected) return;
+      avis('juste', t.some((x) => corriger(x, [b.dataset.texte]).etat === 'juste') ? 'Le micro fonctionne, et le téléphone a reconnu les mots.' : `Le micro fonctionne. Le téléphone a compris : « ${h(t[0])} ».`);
+    } catch (e) {
+      if (!b.isConnected) return;
+      avis('faux', ERREURS_MICRO[e.message] || (e.message === 'no-speech' ? 'Rien entendu. Recommence en parlant juste après avoir touché le bouton.' : `Le micro n’a pas fonctionné (${h(e.message)}).`));
+    }
+    nettoyer = () => {};
+    micros.forEach((x) => { x.disabled = false; });
+  }));
+  let pret = false;
+  try { for (const k of await caches.keys()) if (k.startsWith('brevet-app-')) pret ||= !!(await (await caches.open(k)).match('data/programme.json')); } catch { /* copie indisponible */ }
+  if (!$('#hors')) return;
+  $('#hors').innerHTML = `<div class="avis ${pret ? 'juste' : 'faux'}"><p>${pret ? 'La copie complète est sur ce téléphone.' : 'La copie n’est pas encore sur ce téléphone. Garde la connexion une minute, ferme l’application, puis rouvre-la.'}</p></div><p>Pour le vérifier : ferme l’application, active le mode avion, puis rouvre-la depuis son icône. Une séance doit se lancer normalement. Pense à désactiver le mode avion ensuite.</p>`;
+}
+
 function apropos() {
   afficher(`${retour()}<h1>Programmes et sources</h1><div class="fiche espace">
     <p>Les fiches et les questions ont été écrites pour cette application, en suivant les programmes de l’Éducation nationale applicables en 3e pour l’année 2026-2027.</p>
@@ -617,7 +677,7 @@ function apropos() {
 /* ---------- Navigation et démarrage ---------- */
 function router() {
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  const PAGES = { m: matiere, c: chapitre, quiz, seance, erreurs, cartes, ecrits, ecrit, dictees: listeDictees, dictee, epreuves, devoirs, lecons, note, bilan: () => bilanSemaine(), recompenses, parent, couleur, sauvegarde, apropos };
+  const PAGES = { m: matiere, c: chapitre, quiz, seance, erreurs, cartes, ecrits, ecrit, dictees: listeDictees, dictee, epreuves, devoirs, lecons, note, bilan: () => bilanSemaine(), recompenses, parent, couleur, aide, test: testTelephone, sauvegarde, apropos };
   if (p !== 'parent') parentOuvert = false;
   (PAGES[p] || accueil)(a, b);
 }

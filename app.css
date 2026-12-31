@@ -252,3 +252,5 @@ figcaption { font-size: 15px; color: var(--doux); text-align: center; margin-top
 .couleurs button { min-height: 64px; border: 3px solid transparent; border-radius: var(--rayon); color: #fff; font-weight: 600; }
 .couleurs button[aria-pressed="true"] { border-color: var(--texte); }
 .formulaire .cases label{display:flex;flex-direction:row;align-items:center;gap:10px;font-size:inherit;color:inherit}
+.aide { border-bottom: 1px solid var(--ligne); }
+.aide summary { min-height: 52px; padding: 14px 2px; font-weight: 600; cursor: pointer; }
