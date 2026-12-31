@@ -1,8 +1,8 @@
 // L'app s'ouvre toujours depuis la copie du téléphone. Une nouvelle version est téléchargée en entier avant de remplacer l'ancienne.
-const VERSION = '06977a2c5e96'; // remplacé par outils/publier.mjs
+const VERSION = '19dc297bb335'; // remplacé par outils/publier.mjs
 const CACHE = `brevet-app-${VERSION}`;
 const BASE = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'data/programme.json',
-  'js/app.js', 'js/stockage.js', 'js/correction.js', 'js/generateurs.js', 'js/figures.js', 'js/voix.js', 'js/coffre.js',
+  'js/app.js', 'js/stockage.js', 'js/correction.js', 'js/generateurs.js', 'js/figures.js', 'js/voix.js', 'js/coffre.js', 'js/recompenses.js',
   'icons/icone-192.png', 'icons/icone-512.png'];
 
 self.addEventListener('install', (e) => e.waitUntil((async () => {

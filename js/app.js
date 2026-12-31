@@ -3,10 +3,15 @@ import { GENERATEURS } from './generateurs.js';
 import { FIGURES } from './figures.js';
 import { lireTexte, silence, saitEcouter, ecouter, voixPresente } from './voix.js';
 import { ouvrir } from './coffre.js';
-import { lire, ecrire, noter, niveau, acquis, choisir, melange, consigner, repecherDernier, lireHistorique, compterTemps, cleJour, faireSauvegarde, lireSauvegarde, restaurer } from './stockage.js';
+import * as R from './recompenses.js';
+import { lire, ecrire, noter, niveau, acquis, solides, rateeAvant, choisir, melange, consigner, repecherDernier, lireHistorique, compterTemps, cleJour, faireSauvegarde, lireSauvegarde, restaurer } from './stockage.js';
 
 const racine = document.getElementById('app');
 let matieres = [];
+let prenom = '';
+let empreinteParent = '';
+let parentOuvert = false;
+const appel = (avant, apres = '') => h(prenom ? `${avant} ${prenom}${apres}` : `${avant.replace(/,$/, '')}${apres}`);
 let nettoyer = () => {};
 const LONGUEUR = 10;
 const AVEC_TEXTE = ['fr-comprehension']; // chapitres dont les questions portent sur le texte de la fiche
@@ -54,22 +59,119 @@ function accueil() {
   const devoirs = lire('devoirs', []).filter((d) => !d.fait).sort((a, b) => a.date.localeCompare(b.date));
   const erreurs = aReprendre().length;
   const nVus = vus().size;
+  const r = R.etat();
+  const nj = R.joursActifs(r);
   const ligne = (m) => { const ids = m.chapitres.flatMap((c) => c.questions.map((q) => q.id)); return entree(`#/m/${m.id}`, h(m.titre), '', `${pourcent(ids)} %`, pourcent(ids)); };
   afficher(`
-    <div class="tete"><h1>Brevet</h1>${j > 0 ? `<span class="jours">J − ${j}</span>` : ''}</div>
+    <div class="tete"><h1>${prenom ? appel('Bonjour') : 'Brevet'}</h1>${j > 0 ? `<span class="jours">J − ${j}</span>` : ''}</div>
     ${nouvelleVersion ? '<div class="avis neutre"><p>Une nouvelle version est prête.</p><button class="bouton" id="installer">L’installer</button></div>' : ''}
     <div class="pile espace"><button class="bouton plein" data-aller="#/seance">Séance du jour, 10 minutes environ</button>
       <p class="petit doux" style="margin:0">${nVus ? `Sur les ${nVus} chapitre${s(nVus)} coché${s(nVus)} « vu en classe ».` : 'Sur tout le programme. Coche les chapitres vus en classe, dans chaque matière, pour cibler la séance.'}</p>
       ${erreurs ? `<button class="bouton" data-aller="#/erreurs">Reprendre mes erreurs (${erreurs})</button>` : ''}</div>
+    ${rubrique('Conseillé aujourd’hui', conseil())}
+    ${rubrique('Mes récompenses', entree('#/recompenses', `${r.points} point${s(r.points)}`, `Cette semaine : ${nj} jour${s(nj)} de travail sur ${r.objectif}`, r.demandes.some((d) => d.etat === 'attente') ? 'Demande en cours' : '', Math.min(100, Math.round((nj / r.objectif) * 100))))}
     ${rubrique('Mon travail', `${devoirs.slice(0, 3).map((d) => entree('#/devoirs', `${h(nomMatiere(d.m))} : ${h(d.texte)}`, quand(d.date))).join('')}${entree('#/devoirs', 'Devoirs et contrôles', devoirs.length ? '' : 'Noter ce qui est à faire et pour quand', devoirs.length || '')}${entree('#/lecons', 'Mes leçons et mes cartes', 'Ajouter ce qui a été vu en classe', lire('lecons', []).length + mesCartes().length || '')}`)}
     ${rubrique('Matières du brevet', matieres.filter((m) => m.epreuve === 'écrit').map(ligne).join(''))}
     ${rubrique('Langues, arts, sport et oral', matieres.filter((m) => m.epreuve !== 'écrit').map(ligne).join(''))}
     ${rubrique('Préparer l’examen', entree('#/epreuves', 'Entraînements chronométrés', 'Automatismes, langue, repères, sciences') + entree('#/ecrits', 'Rédiger', 'Rédactions, développements construits') + entree('#/dictees', 'Dictées') + entree('#/note', 'Estimer ma note'))}
-    ${rubrique('Suivi', entree('#/bilan', 'Bilan de la semaine') + entree('#/sauvegarde', 'Sauvegarder ma progression') + entree('#/apropos', 'Programmes et sources'))}`);
+    ${rubrique('Suivi', entree('#/bilan', 'Bilan de la semaine') + entree('#/couleur', 'Ma couleur') + entree('#/sauvegarde', 'Sauvegarder ma progression') + entree('#/apropos', 'Programmes et sources'))}`);
   $('#installer')?.addEventListener('click', installerVersion);
 }
 const nomMatiere = (id) => matieres.find((m) => m.id === id)?.titre || 'Autre';
 const quand = (d) => { const n = dansJours(d); return n < 0 ? `<span class="retard">En retard, prévu ${jourFr(dateLocale(d))}</span>` : n === 0 ? '<span class="retard">Aujourd’hui</span>' : n === 1 ? 'Demain' : `${jourFr(dateLocale(d))}, dans ${n} jours`; };
+
+// Un seul conseil : le contrôle qui approche, sinon le chapitre le moins réussi, sinon un chapitre vu mais pas travaillé.
+const controlesProches = () => lire('devoirs', []).filter((d) => !d.fait && d.controle && d.c && dansJours(d.date) >= 0 && dansJours(d.date) <= 7).sort((a, b) => a.date.localeCompare(b.date));
+function conseil() {
+  const lien = (idC, detail) => { const m = matieres.find((x) => x.chapitres.some((c) => c.id === idC)); return m ? entree(`#/c/${m.id}/${idC}`, h(m.chapitres.find((c) => c.id === idC).titre), `${h(m.titre)}. ${detail}`) : ''; };
+  const [controle] = controlesProches();
+  if (controle) return lien(controle.c, `Contrôle : ${quand(controle.date)}`);
+  const parC = {};
+  for (const x of lireHistorique()) if (x.j !== undefined && x.t > Date.now() - 30 * 86400000) (parC[x.c] ??= []).push(x.j);
+  const faibles = Object.entries(parC).map(([c, t]) => [c, t.slice(-8)]).filter(([, t]) => t.length >= 4).map(([c, t]) => [c, t.reduce((a, b) => a + b, 0) / t.length]).filter(([c, x]) => x <= 0.6 && chapitres().some((y) => y.id === c)).sort((a, b) => a[1] - b[1]);
+  if (faibles.length) return lien(faibles[0][0], 'C’est là que tu te trompes le plus en ce moment.');
+  const v = vus();
+  const neuf = chapitres().find((c) => v.has(c.id) && !c.questions.some((q) => niveau(q.id) !== undefined));
+  return neuf ? lien(neuf.id, 'Vu en classe, pas encore travaillé ici.') : '';
+}
+
+/* ---------- Récompenses ---------- */
+const maitrise = (c) => solides(c.questions.map((q) => q.id)) / c.questions.length >= 0.8;
+const progres = () => ({ chapitres: chapitres().filter(maitrise).length, matieres: matieres.filter((m) => m.chapitres.every(maitrise)).length });
+// Ce qui vient d'être gagné, affiché à la fin d'un travail.
+function gains(points, semaine) {
+  const b = R.nouveauxBadges(progres());
+  if (!points && !semaine && !b.length) return '';
+  return `<div class="avis juste">${points ? `<p class="gain">+ ${points} point${s(points)}</p>` : ''}${semaine ? `<p><b>Objectif de la semaine atteint : + ${semaine} points.</b></p>` : ''}${b.map((x) => `<p><b>Badge obtenu : ${x.titre}.</b> ${x.detail}.</p>`).join('')}<button class="lien" data-aller="#/recompenses">Voir mes récompenses</button></div>`;
+}
+const felicitation = (x) => (x >= 0.9 ? appel('Excellent travail,', '.') : x >= 0.6 ? appel('Bien joué,', '.') : appel('Continue,', ' : chaque erreur repérée aujourd’hui reviendra jusqu’à ce que tu la réussisses.'));
+const quandCourt = (j) => jourFr(dateLocale(j), { day: 'numeric', month: 'long' });
+
+function recompenses() {
+  R.nouveauxBadges(progres());
+  const e = R.etat();
+  const x = progres();
+  const nj = R.joursActifs(e);
+  const attente = e.demandes.filter((d) => d.etat === 'attente');
+  const passees = e.demandes.filter((d) => d.etat !== 'attente').slice(-5).reverse();
+  const obtenus = R.BADGES.filter((b) => e.badges[b.id]);
+  afficher(`${retour()}<h1>Mes récompenses</h1><p class="score">${e.points} point${s(e.points)}</p>
+    <p>Cette semaine : ${nj} jour${s(nj)} de travail sur ${e.objectif}.</p><div class="semaine" aria-hidden="true">${Array.from({ length: e.objectif }, (_, i) => `<i class="${i < nj ? 'fait' : ''}"></i>`).join('')}</div>
+    <h2>À obtenir</h2>${e.liste.map((r) => `<div class="recompense"><div class="haut"><b>${h(r.nom)}</b><span>${r.prix} points</span></div><span class="jauge" style="display:block"><i style="width:${Math.min(100, Math.floor((e.points / r.prix) * 100))}%"></i></span>${e.points >= r.prix ? `<button class="bouton plein" data-demande="${r.id}">Demander</button>` : `<p>Encore ${r.prix - e.points} point${s(r.prix - e.points)}.</p>`}</div>`).join('') || '<p>Rien pour l’instant. Mets-toi d’accord avec tes parents : ils ajoutent les récompenses dans l’espace parent.</p>'}
+    ${attente.length ? `<h2>En attente</h2>${attente.map((d) => `<div class="ligne-bilan"><span>${h(d.nom)}</span><span>${d.prix} points</span></div>`).join('')}<p class="petit doux espace">Un parent valide dans l’espace parent.</p>` : ''}
+    ${passees.length ? `<h2>Dernières demandes</h2>${passees.map((d) => `<div class="ligne-bilan"><span>${h(d.nom)}<br><small class="doux">${quandCourt(d.date)}</small></span><span>${d.etat === 'donnee' ? 'Obtenue' : 'Refusée, points rendus'}</span></div>`).join('')}` : ''}
+    ${e.bonus.length ? `<h2>Points offerts</h2>${e.bonus.slice(-5).reverse().map((b) => `<div class="ligne-bilan"><span>${h(b.motif)}<br><small class="doux">${quandCourt(b.date)}</small></span><span>+ ${b.n}</span></div>`).join('')}` : ''}
+    <h2>Badges, ${obtenus.length} sur ${R.BADGES.length}</h2>${[...obtenus, ...R.BADGES.filter((b) => !e.badges[b.id])].map((b) => `<div class="recompense ${e.badges[b.id] ? 'obtenu' : ''}"><div class="haut"><b>${b.titre}</b><span>${e.badges[b.id] ? quandCourt(e.badges[b.id]) : `${R.avancement(b, e, x)} / ${b.seuil}`}</span></div><p>${b.detail}</p></div>`).join('')}
+    <p class="petit doux espace">Un chapitre est maîtrisé quand 80 % de ses questions sont réussies sur deux jours différents.</p>
+    <h2>Gagner des points</h2><div class="liste">${[['Réponse juste, une fois par jour et par question', '1'], ['Question ratée un autre jour, puis réussie', '2'], ['Séance du jour finie, avec un tiers de réponses justes', '10'], ['Entraînement chronométré, avec 40 % de réponses justes', '10'], ['Dictée écrite en entier', '10'], ['Sujet rédigé, 50 mots au moins', '15'], [`Objectif de la semaine : ${e.objectif} jours de travail`, '30']].map(([a, b]) => `<div class="ligne-bilan"><span>${a}</span><span>+ ${b}</span></div>`).join('')}</div>
+    <p class="petit doux espace">Un jour compte à partir de 10 réponses, ou d’une séance, d’une dictée ou d’un sujet terminé. Les cartes ne rapportent pas de points, car tu te corriges toi-même.</p>
+    <button class="bouton espace" data-aller="#/parent">Espace parent</button>`);
+  racine.querySelectorAll('[data-demande]').forEach((b) => b.addEventListener('click', () => { const r = e.liste.find((y) => y.id === b.dataset.demande); if (confirm(`Demander « ${r.nom} » pour ${r.prix} points ?`)) { R.demander(r.id); recompenses(); } }));
+}
+
+const TEINTES = { bleu: ['Bleu', '#2b4c9c', '#1f3877', '#eaf0fb'], vert: ['Vert', '#1c6b4a', '#124a33', '#e7f3ed'], violet: ['Violet', '#5a3a9b', '#412873', '#f0ebfa'], ardoise: ['Ardoise', '#374151', '#1f2733', '#eceff3'] };
+function appliquerCouleur() { const t = TEINTES[lire('reglages', {}).couleur] || TEINTES.bleu; ['--bleu', '--bleu-fonce', '--fond-bleu'].forEach((v, i) => document.documentElement.style.setProperty(v, t[i + 1])); }
+function couleur() {
+  const c = lire('reglages', {}).couleur || 'bleu';
+  afficher(`${retour()}<h1>Ma couleur</h1><div class="couleurs espace">${Object.entries(TEINTES).map(([k, t]) => `<button style="background:${t[1]}" data-teinte="${k}" aria-pressed="${k === c}">${t[0]}</button>`).join('')}</div>`);
+  racine.querySelectorAll('[data-teinte]').forEach((b) => b.addEventListener('click', () => { ecrire('reglages', { ...lire('reglages', {}), couleur: b.dataset.teinte }); appliquerCouleur(); couleur(); }));
+}
+
+/* ---------- Espace parent ---------- */
+let essaisParent = 0;
+let attenteParent = 0;
+function parent() {
+  if (!parentOuvert) {
+    afficher(`${retour('#/recompenses', 'Récompenses')}<h1>Espace parent</h1><p class="espace">Pour choisir les récompenses et valider les demandes.</p><form class="pile" id="acces-parent"><input class="champ" id="cp" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="Code parent à 6 chiffres" placeholder="Code parent à 6 chiffres"><button class="bouton plein">Ouvrir</button></form><div id="avis" aria-live="polite"></div>`);
+    $('#acces-parent').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const avis = (t) => { $('#avis').innerHTML = `<div class="avis faux"><p>${t}</p></div>`; };
+      if (Date.now() < attenteParent) return avis('Trop d’essais. Attends une minute.');
+      const o = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`brevet-parent-${$('#cp').value.trim()}`));
+      if ([...new Uint8Array(o)].map((y) => y.toString(16).padStart(2, '0')).join('') === empreinteParent) { essaisParent = 0; parentOuvert = true; return parent(); }
+      if (++essaisParent % 5 === 0) attenteParent = Date.now() + 60000;
+      $('#cp').value = '';
+      avis('Ce code ne fonctionne pas.');
+    });
+    return;
+  }
+  const e = R.etat();
+  const attente = e.demandes.filter((d) => d.etat === 'attente');
+  afficher(`${retour('#/recompenses', 'Fermer l’espace parent')}<h1>Espace parent</h1><p class="espace">${e.points} point${s(e.points)} disponible${s(e.points)}, ${e.cumul} gagné${s(e.cumul)} depuis le début.</p>
+    <h2>Demandes à valider</h2>${attente.map((d) => `<div class="recompense"><div class="haut"><b>${h(d.nom)}</b><span>${d.prix} points</span></div><div class="rangee"><button class="bouton" data-refus="${d.id}">Refuser</button><button class="bouton plein" data-accord="${d.id}">Accorder</button></div></div>`).join('') || '<p>Aucune demande.</p>'}
+    <h2>Récompenses proposées</h2><ul class="notes">${e.liste.map((r) => `<li><span><b>${h(r.nom)}</b><br>${r.prix} points</span><button class="lien" data-otr="${r.id}">Supprimer</button></li>`).join('')}</ul>
+    <form class="formulaire espace" id="fr"><label>Récompense<input class="champ" id="rn" required maxlength="80" placeholder="Une sortie au cinéma"></label><label>Prix en points<input class="champ" id="rp" required inputmode="numeric" maxlength="5"></label><p class="petit doux" style="margin:0">Repère : une séance du jour rapporte environ 20 points, une semaine à 4 séances environ 110.</p><button class="bouton">Ajouter la récompense</button></form>
+    <h2>Offrir des points</h2><form class="formulaire" id="fb"><label>Pourquoi ?<input class="champ" id="bm" required maxlength="80" placeholder="Bon travail sur une feuille, bonne note…"></label><label>Points<input class="champ" id="bn" required inputmode="numeric" maxlength="3"></label><button class="bouton">Offrir</button></form>
+    <h2>Objectif de la semaine</h2><select id="obj" aria-label="Jours de travail par semaine">${[2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${n === e.objectif ? 'selected' : ''}>${n} jours de travail</option>`).join('')}</select><div id="avis" aria-live="polite"></div>`);
+  const avis = (t) => { $('#avis').innerHTML = `<div class="avis faux"><p>${t}</p></div>`; $('#avis').scrollIntoView({ block: 'center' }); };
+  const brancher = (cle, f) => racine.querySelectorAll(`[data-${cle}]`).forEach((b) => b.addEventListener('click', () => { if (f(b.dataset[cle]) !== false) parent(); }));
+  brancher('accord', (id) => R.trancher(id, true));
+  brancher('refus', (id) => R.trancher(id, false));
+  brancher('otr', (id) => (confirm('Supprimer cette récompense ?') ? R.oterRecompense(id) : false));
+  $('#fr').addEventListener('submit', (ev) => { ev.preventDefault(); const [n, p] = [$('#rn').value.trim(), R.entier($('#rp').value, 10000)]; if (!n || !p) return avis('Le prix doit être un nombre entier entre 1 et 10 000.'); R.ajouterRecompense(n, p); parent(); });
+  $('#fb').addEventListener('submit', (ev) => { ev.preventDefault(); const [m, n] = [$('#bm').value.trim(), R.entier($('#bn').value, 500)]; if (!m || !n) return avis('Les points offerts doivent être un nombre entier entre 1 et 500.'); R.offrirBonus(m, n); parent(); });
+  $('#obj').addEventListener('change', () => { R.fixerObjectif(Number($('#obj').value)); parent(); });
+}
 
 /* ---------- Matière et chapitre ---------- */
 function matiere(id) {
@@ -129,9 +231,13 @@ function quiz(idM, idC) {
 function seance() {
   const parts = [[['francais'], 2], [['maths'], 3], [['histoire', 'geographie', 'emc'], 2], [['physique', 'svt', 'techno'], 2], [['anglais'], 1], [['espagnol'], 1], [['arts', 'musique', 'eps', 'oral'], 1]];
   const lot = parts.flatMap(([ids, n]) => choisir(matieres.filter((m) => ids.includes(m.id)).flatMap((m) => questionsDe(m, actifs(m))), n));
+  // Un contrôle dans la semaine : deux questions de plus sur son chapitre.
+  const pour = new Set(controlesProches().map((d) => d.c));
+  const dedans = new Set(lot.map((q) => q.id));
+  lot.push(...choisir(matieres.flatMap((m) => questionsDe(m)).filter((q) => pour.has(q.c.id) && !dedans.has(q.id)), 2));
   const perso = choisir(mesCartes(), 2).map(cartePerso);
   if (lot.length < 12) { const pris = new Set(lot.map((q) => q.id)); lot.push(...choisir(matieres.flatMap((m) => questionsDe(m, actifs(m))).filter((q) => !pris.has(q.id)), 12 - lot.length)); }
-  lancerSerie('Séance du jour', melange([...lot, ...perso]), { refaire: seance });
+  lancerSerie('Séance du jour', melange([...lot, ...perso]), { refaire: seance, duJour: true });
 }
 const cartePerso = (x) => ({ ...x, k: 'c', m: matieres.find((m) => m.id === x.m) || { id: 'autre', titre: 'Mes cartes' }, c: { id: 'perso', titre: 'Mes cartes' } });
 
@@ -151,13 +257,15 @@ function erreurs() {
 const solution = (q) => (q.k === 'q' ? q.choix[0] : q.k === 'r' ? q.r[0] : q.k === 'o' ? q.o.join(' → ') : q.k === 'v' ? `${q.mot[0]} : ${q.fr}` : q.v);
 const enonce = (q) => (q.k === 'v' ? '' : q.k === 'c' ? q.r : q.q);
 
-function lancerSerie(titre, questions, { refaire, origine = '#/', chrono = 0, examen = null }) {
+function lancerSerie(titre, questions, { refaire, origine = '#/', chrono = 0, examen = null, duJour = false }) {
   const file = questions.map((q) => ({ q: preparer(q), reprise: false }));
   if (!file.length) { afficher(`${retour(origine, 'Retour')}<h1>${h(titre)}</h1><p class="espace">Aucune question pour l’instant.</p>`); return; }
   const rates = [];
   const juges = [];
   let i = 0;
   let justes = 0;
+  const gagne = { points: 0, semaine: 0 };
+  const ajouter = (x) => { gagne.points += x.points; gagne.semaine += x.semaine; };
   let minuterie = null;
   const fin = chrono ? Date.now() + chrono * 60000 : 0;
   const arreter = () => { clearInterval(minuterie); minuterie = null; };
@@ -173,6 +281,7 @@ function lancerSerie(titre, questions, { refaire, origine = '#/', chrono = 0, ex
       if (repondu) return;
       repondu = true;
       if (!reprise) {
+        if (q.k !== 'c') ajouter(R.repondre(q.id, juste, rateeAvant(q.id)));
         noter(q.id, juste);
         consigner({ e: examen ? 'examen-question' : 'question', i: q.id, m: q.m.id, c: q.c.id, j: juste ? 1 : 0 });
         juges.push({ q, juste, saisie });
@@ -197,11 +306,12 @@ function lancerSerie(titre, questions, { refaire, origine = '#/', chrono = 0, ex
   const bilan = () => {
     arreter();
     const faits = juges.length;
-    if (examen) consigner({ e: 'examen', i: examen, n: justes, sur: questions.length });
+    if (examen) { consigner({ e: 'examen', i: examen, n: justes, sur: questions.length }); const x = justes / questions.length; ajouter(R.terminer('examen', examen, x >= 0.4, { bonneNote: x >= 0.7 })); }
+    if (duJour) ajouter(R.terminer('seance', 'jour', justes / questions.length >= 1 / 3));
     const detail = examen
       ? juges.filter((x) => !x.juste).map(({ q, saisie }) => `<div class="exemple"><p>${riche(enonce(q))}</p>${saisie ? `<p class="rate">${h(saisie)}</p>` : ''}<p class="bonne">${h(solution(q))}</p><p class="doux">${riche(q.p || '')}</p></div>`).join('')
       : rates.map((q) => `<div class="exemple">${enonce(q) ? `<p style="margin-bottom:4px">${riche(enonce(q))}</p>` : ''}<p class="bonne" style="margin:0">${h(solution(q))}</p></div>`).join('');
-    afficher(`${retour(origine, 'Retour')}<h1>${h(titre)}</h1><p class="score">${justes} / ${questions.length}</p>
+    afficher(`${retour(origine, 'Retour')}<h1>${h(titre)}</h1><p class="score">${justes} / ${questions.length}</p><p><b>${felicitation(justes / questions.length)}</b></p>${gains(gagne.points, gagne.semaine)}
       <p>${faits < questions.length ? `Temps écoulé : ${faits} question${s(faits)} traitée${s(faits)}. ` : ''}${detail ? 'À revoir :' : 'Tout est juste du premier coup.'}</p>${detail}
       <div class="pile espace"><button class="bouton plein" id="encore">Nouvelle série</button><button class="bouton" data-aller="#/">Accueil</button></div>`);
     $('#encore').addEventListener('click', refaire);
@@ -326,7 +436,8 @@ function ecrit(id) {
   $('#comparer').addEventListener('click', (e) => {
     e.target.remove();
     consigner({ e: 'ecrit', i: id, m: x.m.id });
-    $('#corrige').innerHTML = `<h2>Vérifie ton texte</h2><div class="cases">${x.criteres.map((k) => `<label><input type="checkbox"><span>${riche(k)}</span></label>`).join('')}</div><h2>Un exemple possible</h2><blockquote lang="${l}">${x.modele.map((p) => `<p>${h(p)}</p>`).join('')}</blockquote>${x.m.langue ? `<button class="bouton" id="ecouterModele">Écouter l’exemple</button>` : ''}`;
+    const g = R.terminer('ecrit', id, $('#texte').value.trim().split(/\s+/).length >= 50);
+    $('#corrige').innerHTML = `${gains(g.points, g.semaine)}<h2>Vérifie ton texte</h2><div class="cases">${x.criteres.map((k) => `<label><input type="checkbox"><span>${riche(k)}</span></label>`).join('')}</div><h2>Un exemple possible</h2><blockquote lang="${l}">${x.modele.map((p) => `<p>${h(p)}</p>`).join('')}</blockquote>${x.m.langue ? `<button class="bouton" id="ecouterModele">Écouter l’exemple</button>` : ''}`;
     $('#ecouterModele')?.addEventListener('click', () => lireTexte(x.modele.join(' '), l, 0.85));
   });
 }
@@ -353,9 +464,10 @@ function dictee(id) {
     const saisi = $('#texte').value.trim();
     const r = saisi ? comparerTexte(x.texte, saisi) : null;
     if (r) consigner({ e: 'dictee', i: id, m: x.m.id, n: r.erreurs });
+    const g = R.terminer('dictee', id, !!r && r.erreurs <= r.mots.length / 3, { sansFaute: r?.erreurs === 0 });
     $('#avis').innerHTML = `<div class="avis ${r && r.erreurs <= 3 ? 'juste' : 'neutre'}"><b class="titre">${r ? `${r.erreurs} mot${s(r.erreurs)} à revoir` : 'Le texte'}</b>
       <p class="compris" style="font-size:18px">${r ? r.mots.map((m) => `<span class="${m.ok ? '' : 'non'}">${h(m.mot)}</span>`).join(' ').replace(/'<\/span> /g, "'</span>") : h(x.texte)}</p>
-      ${r ? `<p>${h(x.texte)}</p><p class="petit">Les mots soulignés sont faux ou manquants. Cherche chaque fois la règle : accord, conjugaison ou orthographe du mot.</p>` : ''}</div>`;
+      ${r ? `<p>${h(x.texte)}</p><p class="petit">Les mots soulignés sont faux ou manquants. Cherche chaque fois la règle : accord, conjugaison ou orthographe du mot.</p>` : ''}</div>${gains(g.points, g.semaine)}`;
     $('#avis').scrollIntoView({ behavior: 'smooth' });
   });
 }
@@ -505,7 +617,8 @@ function apropos() {
 /* ---------- Navigation et démarrage ---------- */
 function router() {
   const [p, a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  const PAGES = { m: matiere, c: chapitre, quiz, seance, erreurs, cartes, ecrits, ecrit, dictees: listeDictees, dictee, epreuves, devoirs, lecons, note, bilan: () => bilanSemaine(), sauvegarde, apropos };
+  const PAGES = { m: matiere, c: chapitre, quiz, seance, erreurs, cartes, ecrits, ecrit, dictees: listeDictees, dictee, epreuves, devoirs, lecons, note, bilan: () => bilanSemaine(), recompenses, parent, couleur, sauvegarde, apropos };
+  if (p !== 'parent') parentOuvert = false;
   (PAGES[p] || accueil)(a, b);
 }
 let nouvelleVersion = null;
@@ -549,7 +662,8 @@ try {
   const r = await fetch('data/programme.json');
   if (!r.ok) throw new Error(r.status);
   const contenu = await r.json();
-  matieres = Array.isArray(contenu) ? contenu : await deverrouiller(contenu);
+  ({ matieres, prenom = '', parent: empreinteParent } = contenu.donnees ? await deverrouiller(contenu) : contenu);
+  appliquerCouleur();
   compterTemps();
   window.addEventListener('hashchange', router);
   router();

@@ -238,4 +238,17 @@ figcaption { font-size: 15px; color: var(--doux); text-align: center; margin-top
 .notes-saisie .champ { width: 96px; min-height: 44px; text-align: center; }
 .chronometre { position: sticky; top: 0; background: #fff; padding: 6px 0; font-weight: 700; color: var(--rouge); font-variant-numeric: tabular-nums; z-index: 1; }
 .cours-texte { white-space: pre-wrap; background: var(--fond-gris); padding: 14px 16px; border-radius: var(--rayon); }
+.recompense { padding: 12px 0; border-bottom: 1px solid var(--ligne); }
+.recompense .haut { display: flex; justify-content: space-between; gap: 12px; }
+.recompense .haut span { color: var(--doux); white-space: nowrap; }
+.recompense p { margin: 4px 0 0; font-size: 15px; color: var(--doux); }
+.recompense .bouton { margin-top: 10px; }
+.recompense.obtenu b { color: var(--vert); }
+.gain { color: var(--vert); font-weight: 700; }
+.semaine { display: flex; gap: 6px; margin: 10px 0 6px; }
+.semaine i { flex: 1; height: 10px; border-radius: 5px; background: var(--fond-bleu); }
+.semaine i.fait { background: var(--bleu); }
+.couleurs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.couleurs button { min-height: 64px; border: 3px solid transparent; border-radius: var(--rayon); color: #fff; font-weight: 600; }
+.couleurs button[aria-pressed="true"] { border-color: var(--texte); }
 .formulaire .cases label{display:flex;flex-direction:row;align-items:center;gap:10px;font-size:inherit;color:inherit}
