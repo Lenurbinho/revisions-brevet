@@ -1,5 +1,5 @@
 // L'app s'ouvre toujours depuis la copie du téléphone. Une nouvelle version est téléchargée en entier avant de remplacer l'ancienne.
-const VERSION = '873ed3306fb0'; // remplacé par outils/publier.mjs
+const VERSION = 'f3f7ba04b64e'; // remplacé par outils/publier.mjs
 const CACHE = `brevet-app-${VERSION}`;
 const BASE = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'data/programme.json',
   'js/app.js', 'js/stockage.js', 'js/correction.js', 'js/generateurs.js', 'js/figures.js', 'js/voix.js', 'js/coffre.js', 'js/recompenses.js',

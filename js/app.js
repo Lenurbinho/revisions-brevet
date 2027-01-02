@@ -342,7 +342,7 @@ function champEcrit(q, tete, consigne, reponses, juger, langue = 'fr') {
   c.focus({ preventScroll: true });
   racine.querySelectorAll('[data-touche]').forEach((b) => { b.addEventListener('pointerdown', (e) => e.preventDefault()); b.addEventListener('click', () => { c.setRangeText(b.dataset.touche, c.selectionStart, c.selectionEnd, 'end'); c.focus(); }); });
   const valider = (texte) => {
-    const r = corriger(texte, reponses, { strict: q.m.id === 'francais', irreductible: /simplifie/.test(q.q || '') });
+    const r = corriger(texte, reponses, { strict: q.m.id === 'francais', irreductible: /simplifie/.test(q.q || ''), question: q.m.langue || q.m.id === 'francais' ? q.q : '' });
     const juste = r.etat === 'juste';
     c.disabled = true;
     c.classList.add(juste ? 'bon' : 'mauvais');
@@ -610,7 +610,7 @@ function sauvegarde() {
 /* ---------- Aide ---------- */
 const AIDE = [
   ['Par où commencer ?', ['Dans chaque matière, coche les chapitres vus en classe. Les séances porteront dessus.', 'Fais la *séance du jour* : une dizaine de minutes, avec plusieurs matières.', 'Vise 4 jours par semaine : des séances courtes et régulières marchent mieux qu’une longue.']],
-  ['Travailler un chapitre', ['Touche une matière, puis un chapitre.', 'Lis la fiche, puis touche « M’entraîner ». Chaque erreur est expliquée.', 'Le nombre à droite, par exemple 4 / 6, indique les questions réussies.', 'En maths et en physique, certaines questions changent de nombres à chaque fois.']],
+  ['Travailler un chapitre', ['Touche une matière, puis un chapitre.', 'Lis la fiche, puis touche « M’entraîner ». Chaque erreur est expliquée.', 'Dans une phrase à compléter, tu peux écrire le mot seul ou recopier la phrase : c’est la réponse qui compte.', 'Le nombre à droite, par exemple 4 / 6, indique les questions réussies.', 'En maths et en physique, certaines questions changent de nombres à chaque fois.']],
   ['Mes erreurs', ['Une question ratée revient à la fin de la série, puis un autre jour.', '« Reprendre mes erreurs », sur l’accueil, les regroupe. Une question en sort dès qu’elle est réussie.', '« Ma réponse voulait dire la même chose » : à utiliser honnêtement, si ta réponse était juste mais écrite autrement.']],
   ['Devoirs et contrôles', ['Note ce qui est à faire et la date.', 'Pour un contrôle, coche la case et choisis le chapitre : il sera conseillé sur l’accueil pendant les 7 jours d’avant, et la séance du jour ajoutera des questions dessus.', 'L’application n’envoie pas de rappel : ouvre-la pour voir la liste.']],
   ['Mes leçons et mes cartes', ['Ajoute le cours de ton professeur : il s’affichera sous la fiche du chapitre choisi.', 'Crée tes propres cartes, question d’un côté et réponse de l’autre. Elles reviennent dans la séance du jour.']],

@@ -17,8 +17,49 @@ const distance = (a, b) => {
 };
 const sansArticle = (s) => s.replace(/^(le |la |les |un |une |des |du |l'|to |the |an |a |el |los |las |una |unos |unas )/, '');
 
+// Phrase à trou : recopier le sujet ou la phrase autour de la réponse n'est pas une erreur.
+const decouper = (s) => normaliser(s).replace(/(^|\s)(qu|[ljdscnmt])'(?=\S)/g, "$1$2' ").replace(/(\S)'(?=(ve|d|s|ll|re|m)(\s|$))/g, "$1 '").split(' ').filter(Boolean);
+const PAREILS = [["'s", 'is'], ["'ve", 'have'], ["'re", 'are'], ["'m", 'am'], ['he', 'she', 'it'], ['el', 'ella', 'usted'], ['ellos', 'ellas', 'ustedes'], ['nosotros', 'nosotras']];
+const SUJETS = ['i', 'you', 'he', 'she', 'it', 'we', 'they'];
+function memeMot(a, b, strict) {
+  const [x, y] = [sansAccents(a), sansAccents(b)];
+  return x === y || (!strict && (PAREILS.some((g) => g.includes(x) && g.includes(y)) || (y.length >= 4 && distance(x, y) <= 1)));
+}
+// Renvoie les débuts et la fin que l'élève a pu recopier, ou null si la question n'est pas une phrase à trou.
+function contexte(question) {
+  if (/^Prétérit de/.test(question)) return { avant: SUJETS.map((x) => [x]), apres: [] };
+  if (/^Participe passé de/.test(question)) return { avant: SUJETS.flatMap((x) => ['have', 'has'].map((v) => [x, v])), apres: [] };
+  const trou = question.indexOf('…');
+  if (trou < 0) return null;
+  const nu = (t) => decouper(t.replace(/\([^)]*\)/g, ' '));
+  const debut = question.slice(0, trou);
+  const mots = nu(debut.slice(debut.lastIndexOf(':') + 1));
+  const sujet = debut.match(/\(([^(),]+),[^()]*\)\s*$/);
+  return { avant: sujet ? [[...mots, ...nu(sujet[1])], [...nu(sujet[1]), ...mots], mots] : [mots], apres: nu(question.slice(trou + 1)) };
+}
+// question : l'énoncé, pour les langues et le français. Chaque découpage possible est jugé avec la même exigence sur la réponse elle-même.
+export function corriger(saisie, reponses, { question = '', ...options } = {}) {
+  const direct = juger(saisie, reponses, options);
+  const c = direct.etat === 'juste' ? null : contexte(question);
+  if (!c) return direct;
+  const mots = decouper(saisie);
+  let mieux = direct;
+  const debutOk = (n) => c.avant.some((a) => n <= a.length && mots.slice(0, n).every((m, k) => memeMot(m, a[a.length - n + k], options.strict)));
+  const finOk = (n) => n <= c.apres.length && mots.slice(mots.length - n).every((m, k) => memeMot(m, c.apres[k], options.strict));
+  for (let i = 0; i < mots.length; i++) {
+    if (!debutOk(i)) continue;
+    for (let n = 0; i + n < mots.length; n++) {
+      if (!finOk(n)) continue;
+      const r = juger(mots.slice(i, mots.length - n).join(' '), reponses, options);
+      if (r.etat === 'juste') return r;
+      if (r.conseil && !mieux.conseil) mieux = r;
+    }
+  }
+  return mieux;
+}
+
 // strict : l'orthographe est évaluée (français). Sinon un accent oublié est accepté et signalé.
-export function corriger(saisie, reponses, { strict = false, irreductible = false } = {}) {
+function juger(saisie, reponses, { strict = false, irreductible = false }) {
   if (!saisie.trim()) return { etat: 'faux' };
   for (const r of reponses) {
     const [a, b] = [nombre(saisie), nombre(r)];
